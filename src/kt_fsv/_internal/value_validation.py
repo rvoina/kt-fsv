@@ -476,3 +476,113 @@ def _validate_no_masked_values(values: object, name: str) -> None:
             continue
         visited[identity] = value
         pending.append(iter(children))
+
+
+def _validate_mask_generator_scalar(
+    value: object, name: str, *, allow_infinite: bool = False,
+) -> None:
+    """Check one native real numeric value without narrowing its precision.
+
+    Parameters
+    ----------
+    value : object
+        Native Python/NumPy integer, floating or Boolean scalar.
+    name : str
+        Field identified in a validation error.
+    allow_infinite : bool, optional
+        Permit infinite interval endpoints. NaN is always rejected.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        If the value has unsupported storage or is not finite when required.
+
+    Notes
+    -----
+    Python integers are finite without conversion to float. NumPy temporal
+    scalars are excluded even when their scalar class inherits from an integer
+    class. Boolean values retain their native 0/1 meaning.
+    """
+    _validate_immutable_numeric_scalar(value, name)
+    if isinstance(value, np.generic) and value.dtype.kind not in "biuf":
+        raise ValueError(f"{name} must contain only real numeric values.")
+    if isinstance(value, (float, np.floating)):
+        valid = not np.isnan(value) if allow_infinite else np.isfinite(value)
+        if not valid:
+            required = "real values other than NaN" if allow_infinite else "finite real values"
+            raise ValueError(f"{name} must contain only {required}.")
+
+
+def _validate_mask_generator_data(values: object, name: str) -> None:
+    """Require finite real one-dimensional NumPy data for mask generation.
+
+    Parameters
+    ----------
+    values : object
+        Input whose unknown NumPy mask entries have already been checked.
+    name : str
+        Data field identified in a validation error.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        If the input is not a one-dimensional NumPy array of supported finite
+        real values, including native numeric scalars stored in object arrays.
+
+    Notes
+    -----
+    Use only after _validate_no_masked_values. A view without mask/subclass
+    metadata is used for validation; original data and comparison dtypes remain
+    unchanged. Valid empty arrays are permitted.
+    """
+    if not isinstance(values, np.ndarray) or values.ndim != 1:
+        raise ValueError(f"{name} must be a one-dimensional NumPy array.")
+    array = np.asarray(values)
+    if array.dtype.kind == "O":
+        for value in array.flat:
+            _validate_mask_generator_scalar(value, name)
+        return
+    if array.dtype.kind not in "biuf":
+        raise ValueError(f"{name} must contain only real numeric values.")
+    if not np.all(np.isfinite(array)):
+        raise ValueError(f"{name} must contain only finite real values.")
+
+
+def _validate_mask_generator_bound(value: object, name: str) -> None:
+    """Check a real scalar interval endpoint, retaining scalar-array wrappers.
+
+    Parameters
+    ----------
+    value : object
+        Native real numeric scalar or zero-dimensional NumPy array whose unknown
+        mask entries have already been checked.
+    name : str
+        Bound field identified in a validation error.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        If the bound is NaN, non-scalar or has an unsupported representation.
+
+    Notes
+    -----
+    Use only after _validate_no_masked_values. Infinite endpoints are supported.
+    Unwrapping is for validation only; callers compare with the original bound.
+    """
+    if isinstance(value, np.ndarray):
+        if value.ndim != 0:
+            raise ValueError(f"{name} must be a real scalar or zero-dimensional NumPy array.")
+        value = np.asarray(value)[()]
+    _validate_mask_generator_scalar(value, name, allow_infinite=True)

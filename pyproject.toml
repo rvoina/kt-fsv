@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kt-fsv"
-version = "0.2.0"
+version = "0.2.1"
 authors = [
     { name="Radu Voina", email="radu.voina@keytek.eu" }
 ]
@@ -53,7 +53,7 @@ examples = [
 [project.urls]
 Homepage = "https://github.com/rvoina/kt-fsv"
 Repository = "https://github.com/rvoina/kt-fsv.git"
-Documentation = "https://github.com/rvoina/kt-fsv/tree/main/docs"
+Documentation = "https://github.com/rvoina/kt-fsv#readme"
 Issues = "https://github.com/rvoina/kt-fsv/issues"
 
 [tool.setuptools]

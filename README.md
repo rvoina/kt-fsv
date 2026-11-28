@@ -14,8 +14,9 @@ Install from this directory:
 python -m pip install .
 ```
 
-Transmission-line example using scikit-rf: equal-length 50 Ω and 45 Ω lines,
-comparing S11 magnitude in dB and unwrapped phase in degrees:
+From a repository checkout, run the transmission-line example using scikit-rf:
+equal-length 50 Ω and 45 Ω lines, comparing S11 magnitude in dB and unwrapped
+phase in degrees. The script is not included in the wheel or source archive.
 
 ```bash
 python -m pip install ".[examples]"

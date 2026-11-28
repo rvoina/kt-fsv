@@ -3,7 +3,7 @@ kt-fsv package.
 
 Feature Selective Validation (FSV) implementation per IEEE Std 1597.1-2022.
 
-Version: 0.2.0
+Version: 0.2.1
 """
 
 from .fsv import FSV
@@ -15,7 +15,7 @@ from .visualization import FSVVisualizer
 from . import postprocessing, preprocessing
 from .preprocessing import build_working_data_sets, WorkingDataSets
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     "FSV",
     "FSVConfig",

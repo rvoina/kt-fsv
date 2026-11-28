@@ -3,8 +3,9 @@ Plot stored FSV results and optional intermediate data with Matplotlib.
 
 Notes
 -----
-FSVVisualizer returns Figure objects. Individual methods accept suitable
-caller-owned axes. Owned figures are tracked before subplot construction;
+Individual FSVVisualizer plot methods return Figure objects; plot_all returns
+a list of Figures. Individual methods accept suitable caller-owned axes.
+Owned figures are tracked before subplot construction;
 failed plotting operations close their newly tracked figures. Plotting does not
 recalculate FSV statistics, establish physical coordinate units or produce a
 complete report.
@@ -189,8 +190,9 @@ class FSVVisualizer:
     Each access to analysis.visualizer creates a new helper. Retain one instance
     or use a context manager. Figures created without supplied axes are tracked
     before drawing; caller-owned figures are not tracked or automatically closed.
-    All plot methods return a Figure, not a (figure, axes) tuple. Access its
-    axes through figure.axes, or retain supplied axes.
+    Individual plot methods return a Figure, not a (figure, axes) tuple.
+    Access its axes through figure.axes, or retain supplied axes. The batch
+    method plot_all returns a list of Figures.
 
     If a plot fails or is interrupted, it closes only the newly tracked figures
     from that operation. A failed batch also closes figures from its earlier
@@ -408,12 +410,12 @@ class FSVVisualizer:
         """
         return self
 
-    def __exit__(self, *args) -> None:
+    def __exit__(self, *args: object) -> None:
         """Close tracked figures when leaving a with statement.
 
         Parameters
         ----------
-        *args : tuple
+        *args : object
             Context-manager exception information; not otherwise consumed.
 
         Returns
@@ -905,7 +907,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Plot stored ADM, FDM and base GDM with their mean lines and labels.
@@ -1058,7 +1060,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Plot stored ADM, FDM and base-GDM category proportions as percentages.
@@ -1160,7 +1162,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Plot retained one-sided FFT magnitudes on linear and logarithmic panels.
@@ -1296,7 +1298,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Display the DC, Lo, Hi and combined filter shapes used by this profile.
@@ -1460,7 +1462,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Plot retained DC, Lo and Hi components against working-sample index.
@@ -1586,7 +1588,7 @@ class FSVVisualizer:
         ax: Optional[np.ndarray] = None,
         style: Optional[Union[str, PlotStyle]] = None,
         show: bool = False,
-        **kwargs
+        **kwargs: object
     ) -> plt.Figure:
         """
         Plot the two working responses retained in the debug snapshot.
@@ -1845,7 +1847,7 @@ class FSVVisualizer:
     @_close_failed_plot
     def plot_all(
         self,
-        output_dir: Optional[Path] = None,
+        output_dir: Optional[Union[str, Path]] = None,
         prefix: str = "",
         dpi: int = 150,
         close_after_save: bool = True,

@@ -12,18 +12,23 @@ on regions of interest, particularly useful for antenna patterns and scenarios
 where certain regions should be excluded from the comparison.
 """
 
-from typing import Sequence, Union
+from typing import Iterable, Optional, Sequence, Union
 
 import numpy as np
 
 from ._internal.value_validation import (
     _validate_component_weight,
+    _validate_mask_generator_bound,
+    _validate_mask_generator_data,
     _validate_no_masked_values,
     _validate_recalculation_option,
 )
 from .analysis import FSVAnalysis, _snapshot_is_ready, _validate_boolean_mask
 from . import measures
 from .constants import DEFAULT_GRADE_SPREAD_THRESHOLD
+
+
+_MaskBound = Union[int, float, np.integer, np.floating, np.bool_, np.ndarray]
 
 
 def _selected_points(
@@ -482,7 +487,7 @@ def apply_window(
 
 def create_angular_mask(
     angles: np.ndarray,
-    include_ranges: list[tuple[float, float]],
+    include_ranges: Iterable[Iterable[_MaskBound]],
 ) -> np.ndarray:
     """
     Select angle values inside any supplied inclusive interval.
@@ -490,11 +495,15 @@ def create_angular_mask(
     Parameters
     ----------
     angles : np.ndarray
-        One-dimensional array of real angle values. Use the same units for the
-        array and interval bounds; the examples use degrees.
-    include_ranges : list[tuple[float, float]]
-        Sequence of (minimum, maximum) intervals. Their union is selected.
+        One-dimensional NumPy array of finite real angle values. Use the same
+        units for the array and interval bounds; the examples use degrees.
+        Native integer, floating and Boolean dtypes are supported, as are object
+        arrays containing only native Python/NumPy real numeric scalars.
+    include_ranges : iterable of endpoint pairs
+        Iterable of (minimum, maximum) intervals. Their union is selected.
         Each interval includes both endpoints; an empty sequence selects nothing.
+        Endpoints must be native real numeric scalars or zero-dimensional NumPy
+        arrays. Infinite endpoints are allowed; NaN is not.
 
     Returns
     -------
@@ -505,11 +514,13 @@ def create_angular_mask(
     Raises
     ------
     TypeError
-        If inputs do not support length, iteration or the requested comparisons.
+        If ranges do not support iteration/unpacking, or a native comparison
+        does not support the supplied numeric types.
     ValueError
-        If angles or range bounds contain unknown NumPy masked entries.
-        Also raised if a range cannot be unpacked into two endpoints or NumPy
-        broadcasting fails. These errors are not comprehensive input validation.
+        If angles are not a one-dimensional NumPy array of supported finite real
+        values, bounds are non-scalar/unsupported/NaN, or data/bounds contain
+        unknown NumPy masked entries. Also raised if a range cannot be unpacked
+        into two endpoints. Native comparison errors can propagate.
 
     Notes
     -----
@@ -517,7 +528,10 @@ def create_angular_mask(
     or cyclic wrapping. A reversed interval matches no finite real values;
     it does not denote a region crossing zero. For a 0-360 degree representation,
     express such a region with separate intervals, for example (350, 360)
-    and (0, 10). Input arrays are not converted from Python lists.
+    and (0, 10). Python list/tuple data are rejected; convert them explicitly.
+    Boolean data and bounds retain their numeric 0/1 meaning. Decimal/Fraction,
+    complex, string, temporal and other non-native object values are unsupported.
+    One-element and larger bound arrays are rejected rather than broadcast.
 
     Unknown NumPy masked entries in angles and include_ranges raise a
     field-specific ValueError before they participate in comparisons, including
@@ -525,14 +539,17 @@ def create_angular_mask(
     with no ranges; bounds are checked even with empty data. Range iterables are
     checked as encountered; single-pass range iterators are consumed once.
     Each range is checked before unpacking, then its unpacked bounds are checked.
-    Fully unmasked wrappers retain ordinary comparison behavior. No missing
-    entries are filled, dropped or inferred.
+    Fully unmasked wrappers must also satisfy the data/bound contract. Native
+    values and comparison dtypes are retained, including large object-stored
+    Python integers. No missing entries are filled, dropped or inferred.
 
-    This convenience helper does not validate finiteness or bound ordering.
-    Provide meaningful real values and bounds before calling.
+    Data are checked even when no ranges are supplied; supplied bounds are
+    checked even with empty data. Valid empty data return an empty mask.
+    Native NumPy promotion/comparison limits still apply to mixed numeric types.
+    Bound ordering is not changed: reversed intervals select nothing.
     A generated mask does not establish coordinate or physical validity.
-    Empty input returns an empty mask. apply_window and get_mask_statistics
-    impose their own stricter consumer contracts.
+    apply_window and get_mask_statistics impose their own stricter consumer
+    selection contracts.
 
     Examples
     --------
@@ -561,12 +578,15 @@ def create_angular_mask(
     """
     _validate_no_masked_values(angles, "angles")
     _validate_no_masked_values(include_ranges, "include_ranges")
+    _validate_mask_generator_data(angles, "angles")
     mask = np.zeros(len(angles), dtype=bool)
 
     for bounds in include_ranges:
         _validate_no_masked_values(bounds, "include_ranges")
         min_angle, max_angle = bounds
         _validate_no_masked_values((min_angle, max_angle), "include_ranges")
+        _validate_mask_generator_bound(min_angle, "include_ranges")
+        _validate_mask_generator_bound(max_angle, "include_ranges")
         mask |= (angles >= min_angle) & (angles <= max_angle)
 
     return mask
@@ -574,8 +594,8 @@ def create_angular_mask(
 
 def create_threshold_mask(
     signal: np.ndarray,
-    min_value: float = None,
-    max_value: float = None,
+    min_value: Optional[_MaskBound] = None,
+    max_value: Optional[_MaskBound] = None,
 ) -> np.ndarray:
     """
     Select supplied signal values between optional inclusive bounds.
@@ -583,48 +603,54 @@ def create_threshold_mask(
     Parameters
     ----------
     signal : np.ndarray
-        One-dimensional array of real values, in the caller's chosen units.
-        Values are compared directly; no magnitude, power or dB conversion
-        is performed.
-    min_value : float or None, optional
+        One-dimensional NumPy array of finite real values, in the caller's chosen
+        units. Native integer, floating and Boolean dtypes are supported, as are
+        object arrays containing only native Python/NumPy real numeric scalars.
+        Values are compared directly; no magnitude, power or dB conversion occurs.
+    min_value : real numeric scalar, 0-D np.ndarray or None, optional
         Inclusive lower bound in the signal's units. None (default) imposes no
-        lower bound.
-    max_value : float or None, optional
+        lower bound. Infinite endpoints are allowed; NaN is not.
+    max_value : real numeric scalar, 0-D np.ndarray or None, optional
         Inclusive upper bound in the signal's units. None (default) imposes no
-        upper bound.
+        upper bound. Infinite endpoints are allowed; NaN is not.
 
     Returns
     -------
     np.ndarray
         Newly allocated writable Boolean array of length len(signal).
-        True includes a position. With both bounds None, every position is True.
+        True includes a position. With both bounds None, every validated position
+        is True.
 
     Raises
     ------
     TypeError
-        If the input does not support length or the requested comparisons.
+        If a native comparison does not support the supplied numeric types.
     ValueError
-        If signal, min_value or max_value contains unknown NumPy masked entries,
-        or if NumPy broadcasting fails. These errors are not comprehensive
-        input validation.
+        If signal is not a one-dimensional NumPy array of supported finite real
+        values, a bound is non-scalar/unsupported/NaN, or signal/bounds contain
+        unknown NumPy masked entries. Native comparison errors can propagate.
 
     Notes
     -----
     Thresholds operate on signed supplied values, not absolute amplitudes.
-    Provide meaningful finite real data and scalar bounds. The helper does not
-    validate finiteness or bound ordering; reversed bounds select no finite real
-    values. With no bounds, even nonfinite entries receive True because no value
-    comparison is performed. Python lists are not converted to arrays.
+    Data are validated even with both bounds None. Reversed bounds select
+    nothing; their ordering is not changed. Python list/tuple data are rejected
+    rather than converted. Boolean data and bounds retain their numeric 0/1
+    meaning. Decimal/Fraction, complex, string, temporal and other non-native
+    object values are unsupported. Non-scalar bounds, including one-element
+    arrays, are rejected rather than broadcast.
 
     Unknown NumPy masked entries in the signal or bounds raise a field-specific
     ValueError before comparisons, including entries nested in lists, tuples or
     object arrays. The signal is checked even with no bounds; supplied bounds
-    are checked even with empty data. Fully unmasked wrappers retain ordinary
-    comparison behavior. Resolve missing values explicitly; no samples are
-    filled, dropped or inferred. This helper performs no data cleaning
-    and does not implement a standards-specific deep-null procedure.
-    Empty input returns an empty mask. A nonempty all-False result is valid for
-    get_mask_statistics but is rejected by apply_window.
+    are checked even with empty data. Fully unmasked wrappers must also satisfy
+    the data/bound contract. Original values and comparison dtypes are retained,
+    including large object-stored integers; native NumPy mixed-type comparison
+    limits still apply. Resolve missing values explicitly; no samples are filled,
+    dropped or inferred. This helper performs no data cleaning and does not
+    implement a standards-specific deep-null procedure.
+    Valid empty input returns an empty mask. A nonempty all-False result is valid
+    for get_mask_statistics but is rejected by apply_window.
 
     Examples
     --------
@@ -640,10 +666,19 @@ def create_threshold_mask(
     Traceback (most recent call last):
         ...
     ValueError: min_value contains masked/unknown values; resolve missing samples explicitly before comparison.
+    >>> create_threshold_mask(np.array([0.1, np.nan]))
+    Traceback (most recent call last):
+        ...
+    ValueError: signal must contain only finite real values.
     """
     _validate_no_masked_values(signal, "signal")
     _validate_no_masked_values(min_value, "min_value")
     _validate_no_masked_values(max_value, "max_value")
+    _validate_mask_generator_data(signal, "signal")
+    if min_value is not None:
+        _validate_mask_generator_bound(min_value, "min_value")
+    if max_value is not None:
+        _validate_mask_generator_bound(max_value, "max_value")
     mask = np.ones(len(signal), dtype=bool)
 
     if min_value is not None:
