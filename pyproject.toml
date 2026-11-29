@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kt-fsv"
-version = "0.2.1"
+version = "0.2.2"
 authors = [
     { name="Radu Voina", email="radu.voina@keytek.eu" }
 ]
@@ -39,15 +39,15 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+examples = [
+    "scikit-rf==2.2.0",
+]
 dev = [
     "pytest>=8.4.1",
     "pytest-cov>=6.0.0",
 ]
 test = [
     "pytest>=8.4.1",
-]
-examples = [
-    "scikit-rf>=1.8.0",
 ]
 
 [project.urls]
